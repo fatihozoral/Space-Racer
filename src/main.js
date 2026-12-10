@@ -1,4 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { positionGeometry } from 'three/tsl';
+import { sphUV, wrapped } from './tsl.js';
+import { makeSkyTexture, makePlanetTexture } from './textures.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -7,8 +10,6 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 20000);
-camera.position.set(0, 2, 8);
-camera.lookAt(0, 0, 0);
 
 const resize = () => {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -25,12 +26,33 @@ sun.position.set(1, 0.4, 0.3).normalize().multiplyScalar(100);
 scene.add(sun);
 scene.add(new THREE.AmbientLight(0xffffff, 0.08));
 
-// ── test sphere ──
-const sphere = new THREE.Mesh(
-  new THREE.SphereGeometry(1, 64, 32),
-  new THREE.MeshStandardNodeMaterial({ color: 0x888888 })
+// ── sky: a big sphere seen from inside, following the camera ──
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(15000, 64, 32),
+  new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false })
 );
-scene.add(sphere);
+sky.material.colorNode = wrapped(makeSkyTexture(), sphUV(positionGeometry.normalize()));
+sky.frustumCulled = false;
+sky.renderOrder = -1;                           // drawn first, behind everything
+scene.add(sky);
+
+// ── planet: object-space direction → (u, v), so the texture turns with the planet ──
+const planet = new THREE.Mesh(
+  new THREE.SphereGeometry(400, 128, 64),
+  new THREE.MeshStandardNodeMaterial({ roughness: 0.9 })
+);
+planet.material.colorNode = wrapped(makePlanetTexture(), sphUV(positionGeometry.normalize()));
+planet.position.set(0, 0, -6000);
+scene.add(planet);
+
+camera.position.set(0, 0, 0);
+camera.lookAt(planet.position);
+
+// TEMP: remove in B2
+const keys = new Set();
+addEventListener('keydown', e => keys.add(e.code));
+addEventListener('keyup', e => keys.delete(e.code));
+const toPlanet = new THREE.Vector3();
 
 // ── HUD ──
 const hud = document.getElementById('hud');
@@ -48,7 +70,16 @@ renderer.setAnimationLoop(() => {
   const gameDt = paused ? 0 : dt;
 
   // game updates use gameDt
-  sphere.rotation.y += 0.5 * gameDt;
+  planet.rotation.y += 0.02 * gameDt;
+
+  // TEMP: remove in B2 — hold T to fly towards the planet at 300 units/s
+  if (keys.has('KeyT')) {
+    toPlanet.subVectors(planet.position, camera.position);
+    const step = Math.min(300 * gameDt, toPlanet.length() - 420);   // stop just above the surface
+    if (step > 0) camera.position.addScaledVector(toPlanet.normalize(), step);
+  }
+
+  sky.position.copy(camera.position);
 
   // FPS over ~0.5 s windows
   frames++; fpsTime += dt;
