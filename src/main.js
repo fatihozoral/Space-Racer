@@ -3,6 +3,7 @@ import { positionGeometry } from 'three/tsl';
 import { sphUV, wrapped } from './tsl.js';
 import { makeSkyTexture, makePlanetTexture } from './textures.js';
 import { makeShip } from './ship.js';
+import { Player } from './player.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -50,11 +51,15 @@ scene.add(planet);
 const ship = makeShip();
 ship.root.position.set(0, 0, 0);
 scene.add(ship.root);
+const player = new Player(ship);
+
+// ── keyboard: the set of keys held down ──
+const keys = new Set();
+const NO_SCROLL = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
+addEventListener('keydown', e => { if (NO_SCROLL.has(e.code)) e.preventDefault(); keys.add(e.code); });
+addEventListener('keyup', e => keys.delete(e.code));
 
 // TEMP: remove in E3 — camera on a circle around the ship (radius 10, height 3); J/L turn it
-const keys = new Set();
-addEventListener('keydown', e => keys.add(e.code));
-addEventListener('keyup', e => keys.delete(e.code));
 let orbitAngle = 0;                             // 0 = behind the ship (+z)
 
 // ── HUD ──
@@ -78,19 +83,23 @@ renderer.setAnimationLoop(() => {
 
   gameTime += gameDt;
   ship.update(gameTime);
+  player.update(gameDt, keys);
 
   // TEMP: remove in E3 — orbit camera, real dt so it works while paused
   if (keys.has('KeyJ')) orbitAngle -= 1.5 * dt;
   if (keys.has('KeyL')) orbitAngle += 1.5 * dt;
-  camera.position.set(10 * Math.sin(orbitAngle), 3, 10 * Math.cos(orbitAngle));
-  camera.lookAt(0, 0, -3);                      // a little in front of the ship
+  const p = player.position;
+  camera.position.set(p.x + 10 * Math.sin(orbitAngle), p.y + 3, p.z + 10 * Math.cos(orbitAngle));
+  camera.lookAt(p.x, p.y, p.z - 3);             // a little in front of the ship
 
   sky.position.copy(camera.position);
 
   // FPS over ~0.5 s windows
   frames++; fpsTime += dt;
   if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; }
-  hud.textContent = `FPS ${fps.toFixed(0)}\n${backend}`;
+  // TEMP: real HUD in D3
+  const info = `\nspeed ${player.speed.toFixed(0)}\ndistance ${Math.round(p.distanceTo(planet.position))}`;
+  hud.textContent = `FPS ${fps.toFixed(0)}\n${backend}` + info;
 
   renderer.render(scene, camera);
 });
