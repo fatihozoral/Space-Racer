@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { positionGeometry } from 'three/tsl';
 import { sphUV, wrapped } from './tsl.js';
 import { makeSkyTexture, makePlanetTexture } from './textures.js';
+import { makeShip } from './ship.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -45,14 +46,16 @@ planet.material.colorNode = wrapped(makePlanetTexture(), sphUV(positionGeometry.
 planet.position.set(0, 0, -6000);
 scene.add(planet);
 
-camera.position.set(0, 0, 0);
-camera.lookAt(planet.position);
+// ── ship ──
+const ship = makeShip();
+ship.root.position.set(0, 0, 0);
+scene.add(ship.root);
 
-// TEMP: remove in B2
+// TEMP: remove in E3 — camera on a circle around the ship (radius 10, height 3); J/L turn it
 const keys = new Set();
 addEventListener('keydown', e => keys.add(e.code));
 addEventListener('keyup', e => keys.delete(e.code));
-const toPlanet = new THREE.Vector3();
+let orbitAngle = 0;                             // 0 = behind the ship (+z)
 
 // ── HUD ──
 const hud = document.getElementById('hud');
@@ -61,6 +64,7 @@ let frames = 0, fpsTime = 0, fps = 0;
 
 // ── game clock ──
 let paused = false;
+let gameTime = 0;
 let last = performance.now();
 
 renderer.setAnimationLoop(() => {
@@ -72,12 +76,14 @@ renderer.setAnimationLoop(() => {
   // game updates use gameDt
   planet.rotation.y += 0.02 * gameDt;
 
-  // TEMP: remove in B2 — hold T to fly towards the planet at 300 units/s
-  if (keys.has('KeyT')) {
-    toPlanet.subVectors(planet.position, camera.position);
-    const step = Math.min(300 * gameDt, toPlanet.length() - 420);   // stop just above the surface
-    if (step > 0) camera.position.addScaledVector(toPlanet.normalize(), step);
-  }
+  gameTime += gameDt;
+  ship.update(gameTime);
+
+  // TEMP: remove in E3 — orbit camera, real dt so it works while paused
+  if (keys.has('KeyJ')) orbitAngle -= 1.5 * dt;
+  if (keys.has('KeyL')) orbitAngle += 1.5 * dt;
+  camera.position.set(10 * Math.sin(orbitAngle), 3, 10 * Math.cos(orbitAngle));
+  camera.lookAt(0, 0, -3);                      // a little in front of the ship
 
   sky.position.copy(camera.position);
 

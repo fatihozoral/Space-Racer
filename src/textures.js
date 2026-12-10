@@ -133,3 +133,94 @@ export function makePlanetTexture() {
   });
   return toTexture(c);
 }
+
+const canvas = (w, h) => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+};
+
+// Hull: u = around the lathe (0 top, 0.25 right, 0.5 bottom, 0.75 left), v = tail → nose (canvas top = nose).
+export function makeHullTextures() {
+  const W = 1024, H = 512;
+  const [mc, m] = canvas(W, H), [ec, e] = canvas(W, H);
+  m.fillStyle = '#c3c7cc'; m.fillRect(0, 0, W, H);
+  e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
+
+  // panel lines: rings around the hull every 64 px, staggered seams along it
+  m.strokeStyle = '#4a4f57'; m.lineWidth = 2;
+  for (let r = 0; r * 64 < H; r++) {
+    m.beginPath(); m.moveTo(0, r * 64); m.lineTo(W, r * 64); m.stroke();
+    for (let x = (r % 2) * 64; x < W; x += 128) {
+      m.beginPath(); m.moveTo(x, r * 64); m.lineTo(x, r * 64 + 64); m.stroke();
+    }
+  }
+  // rivets beside each ring line
+  m.fillStyle = '#7b8088';
+  for (let y = 0; y < H; y += 64)
+    for (let x = 8; x < W; x += 16) { m.fillRect(x, y - 6, 2, 2); m.fillRect(x, y + 5, 2, 2); }
+
+  // one u texel is shorter on the hull than one v texel: squeeze shapes along v to keep them in proportion
+  const kv = (2 * Math.PI * 0.7 / W) / (5 / H);
+  for (const side of [1, -1]) {                 // 1: right side (u = 0.25), −1: left side (u = 0.75)
+    const cx = side > 0 ? 256 : 768;
+    const up = -side;                           // direction in canvas x towards the top of the ship
+    m.fillStyle = '#d9481e'; m.fillRect(cx - 18, 0, 36, H);   // stripe along the length
+    for (let y = 200; y <= 360; y += 22) {      // a row of windows above the stripe
+      m.fillStyle = '#1b2430'; m.fillRect(cx + up * 46 - 6, y, 12, 7);
+      e.fillStyle = '#5ff'; e.fillRect(cx + up * 46 - 6, y, 12, 7);
+    }
+    // "MEHTAP 405" below the stripe, reading from tail to nose on the right, nose to tail on the left
+    m.save(); m.translate(cx - up * 44, 290); m.rotate(-side * Math.PI / 2); m.scale(kv, 1);
+    m.fillStyle = '#20242a'; m.font = 'bold 40px sans-serif';
+    m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillText('MEHTAP 405', 0, 0);
+    m.restore();
+    // navigation light on the stripe: green on the right (starboard), red on the left (port)
+    const [dim, lit] = side > 0 ? ['#2e6b3a', '#3f6'] : ['#7a2a2a', '#f33'];
+    for (const [g, col] of [[m, dim], [e, lit]]) {
+      g.fillStyle = col; g.beginPath(); g.ellipse(cx, 430, 8, 8 * kv, 0, 0, 2 * Math.PI); g.fill();
+    }
+  }
+  return { map: toTexture(mc), emissive: toTexture(ec) };
+}
+
+// Wing top: u = root → tip (canvas right = outer edge), v = back → front (canvas top = front).
+export function makeWingTexture() {
+  const [c, g] = canvas(512, 256);
+  g.fillStyle = '#8a8f96'; g.fillRect(0, 0, 512, 256);
+  // yellow-black hazard stripes on the outer edge
+  g.save(); g.beginPath(); g.rect(448, 0, 64, 256); g.clip();
+  g.fillStyle = '#f2c21b'; g.fillRect(448, 0, 64, 256);
+  g.fillStyle = '#16171a';
+  for (let k = 0; k < 256 + 64; k += 32) {
+    g.beginPath(); g.moveTo(448, k); g.lineTo(448, k + 16); g.lineTo(512, k - 48); g.lineTo(512, k - 64); g.fill();
+  }
+  g.restore();
+  // chevron pointing forward
+  g.strokeStyle = '#eef0f2'; g.lineWidth = 18; g.lineJoin = 'miter';
+  g.beginPath(); g.moveTo(196, 170); g.lineTo(256, 90); g.lineTo(316, 170); g.stroke();
+  return toTexture(c);
+}
+
+// Engine side: u = around, v = back → front (canvas bottom = rear end).
+export function makeEngineTextures() {
+  const [mc, m] = canvas(512, 256), [ec, e] = canvas(512, 256);
+  for (let y = 0; y < 256; y += 32) {           // dark metal rings
+    m.fillStyle = (y / 32) % 2 ? '#2a2c30' : '#44484f'; m.fillRect(0, y, 512, 32);
+    m.fillStyle = '#5c616a'; m.fillRect(0, y, 512, 2);
+  }
+  e.fillStyle = '#000'; e.fillRect(0, 0, 512, 256);
+  e.fillStyle = '#ff8a2a'; e.fillRect(0, 232, 512, 24);   // glowing rim at the rear
+  return { map: toTexture(mc), emissive: toTexture(ec) };
+}
+
+// Flame alpha: v = base → tip (canvas bottom = base). White at the base, black at the tip.
+export function makeFlameAlpha() {
+  const [c, g] = canvas(256, 256);
+  const grd = g.createLinearGradient(0, 256, 0, 0);
+  grd.addColorStop(0, '#fff'); grd.addColorStop(0.3, '#ccc'); grd.addColorStop(0.65, '#555'); grd.addColorStop(1, '#000');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+  const t = toTexture(c);
+  // data, not a colour: the GPU must read the stored values as they are, without sRGB decoding
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
