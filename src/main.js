@@ -4,6 +4,7 @@ import { sphUV, wrapped } from './tsl.js';
 import { makeSkyTexture, makePlanetTexture } from './textures.js';
 import { makeShip } from './ship.js';
 import { Player } from './player.js';
+import { AsteroidField } from './asteroids.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -53,11 +54,22 @@ ship.root.position.set(0, 0, 0);
 scene.add(ship.root);
 const player = new Player(ship);
 
+// ── asteroids ──
+const asteroids = new AsteroidField(scene);
+
 // ── keyboard: the set of keys held down ──
 const keys = new Set();
 const NO_SCROLL = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
 addEventListener('keydown', e => { if (NO_SCROLL.has(e.code)) e.preventDefault(); keys.add(e.code); });
 addEventListener('keyup', e => keys.delete(e.code));
+
+// N: toggle the normal map (to show T4 in the demo)
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyN' || e.repeat) return;
+  const mat = asteroids.material;
+  mat.normalMap = mat.normalMap ? null : asteroids.normalMap;
+  mat.needsUpdate = true;
+});
 
 // TEMP: remove in E3 — camera on a circle around the ship (radius 10, height 3); J/L turn it
 let orbitAngle = 0;                             // 0 = behind the ship (+z)
@@ -84,6 +96,7 @@ renderer.setAnimationLoop(() => {
   gameTime += gameDt;
   ship.update(gameTime);
   player.update(gameDt, keys);
+  asteroids.update(gameDt);
 
   // TEMP: remove in E3 — orbit camera, real dt so it works while paused
   if (keys.has('KeyJ')) orbitAngle -= 1.5 * dt;

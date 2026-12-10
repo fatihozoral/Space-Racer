@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 
 // Seeded random numbers (mulberry32): the same sequence, and so the same pictures, on every load.
-function rng(seed) {
+export function rng(seed) {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6D2B79F5) >>> 0;
@@ -223,4 +223,79 @@ export function makeFlameAlpha() {
   // data, not a colour: the GPU must read the stored values as they are, without sRGB decoding
   t.colorSpace = THREE.NoColorSpace;
   return t;
+}
+
+// 2D value noise on a lattice that wraps every px × py cells: tileable in both directions.
+function tileNoise(seed) {
+  const R = rng(seed), H = new Float32Array(4096);
+  for (let i = 0; i < 4096; i++) H[i] = R();
+  const hash = (x, y) => H[((x * 73856093) ^ (y * 19349663)) & 4095];
+  const smooth = t => t * t * (3 - 2 * t);
+  return (x, y, px, py) => {
+    const X = Math.floor(x), Y = Math.floor(y), fx = smooth(x - X), fy = smooth(y - Y);
+    const x0 = ((X % px) + px) % px, x1 = (x0 + 1) % px, y0 = ((Y % py) + py) % py, y1 = (y0 + 1) % py;
+    const a = hash(x0, y0) + (hash(x1, y0) - hash(x0, y0)) * fx;
+    const b = hash(x0, y1) + (hash(x1, y1) - hash(x0, y1)) * fx;
+    return a + (b - a) * fy;
+  };
+}
+
+// Asteroid surface, tileable: height field (fBm + craters) → colour map and normal map.
+export function makeAsteroidTextures() {
+  const W = 1024, H = 512;
+  const h = new Float32Array(W * H), cav = new Float32Array(W * H);   // height, crater cavity (for darkening)
+  const noise = tileNoise(31);
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      // fBm: 6 octaves; 8 × 4 cells at the first, so cells are square in texels
+      let f = 0, amp = 0.5, sum = 0, cx = 8, cy = 4;
+      for (let o = 0; o < 6; o++) {
+        f += amp * noise(i / W * cx, j / H * cy, cx, cy); sum += amp; amp *= 0.5; cx *= 2; cy *= 2;
+      }
+      h[j * W + i] = 0.5 * f / sum;
+    }
+
+  // ~70 craters: a bowl (1 − d²) and a slightly raised rim around d = 1; distances wrap around the edges
+  const R = rng(32);
+  for (let k = 0; k < 70; k++) {
+    const x0 = R() * W, y0 = R() * H, r = 6 + 74 * Math.pow(R(), 2.5);   // mostly small
+    const depth = 0.12 + 0.25 * r / 80, rim = 0.3 * depth, reach = Math.ceil(1.4 * r);
+    for (let y = Math.floor(y0 - reach); y <= y0 + reach; y++)
+      for (let x = Math.floor(x0 - reach); x <= x0 + reach; x++) {
+        const d = Math.hypot(x + 0.5 - x0, y + 0.5 - y0) / r;
+        if (d > 1.4) continue;
+        const o = (((y % H) + H) % H) * W + (((x % W) + W) % W);
+        if (d < 1) { h[o] -= depth * (1 - d * d); cav[o] += 1 - d * d; }
+        h[o] += rim * Math.exp(-(((d - 1) / 0.15) ** 2));
+      }
+  }
+
+  const [mc, m] = canvas(W, H), [nc, n] = canvas(W, H);
+  const mi = m.createImageData(W, H), ni = n.createImageData(W, H);
+  const at = (i, j) => h[(((j % H) + H) % H) * W + (((i % W) + W) % W)];   // wrapped lookup
+  const s = 0.03;                               // bump strength
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const o = j * W + i, k = o * 4;
+      // colour: grey-brown rock, brighter where higher, darker inside craters
+      const t = clamp01(h[o] * 2 + 0.2), dark = 1 - 0.35 * Math.min(1, cav[o]);
+      mi.data[k] = (0.36 + 0.28 * t) * dark * 255;
+      mi.data[k + 1] = (0.33 + 0.25 * t) * dark * 255;
+      mi.data[k + 2] = (0.30 + 0.21 * t) * dark * 255;
+      mi.data[k + 3] = 255;
+      // normal: central differences per unit u and per unit v (canvas rows go down = −v)
+      const du = (at(i + 1, j) - at(i - 1, j)) / 2 * W;
+      const dv = -(at(i, j + 1) - at(i, j - 1)) / 2 * H;
+      let nx = -s * du, ny = -s * dv, nz = 1;
+      const len = Math.hypot(nx, ny, nz); nx /= len; ny /= len; nz /= len;
+      ni.data[k] = (nx + 1) / 2 * 255; ni.data[k + 1] = (ny + 1) / 2 * 255; ni.data[k + 2] = (nz + 1) / 2 * 255;
+      ni.data[k + 3] = 255;
+    }
+  m.putImageData(mi, 0, 0); n.putImageData(ni, 0, 0);
+
+  const map = toTexture(mc), normal = toTexture(nc);
+  // a normal map stores vectors, not colours: sRGB decoding would bend every normal
+  normal.colorSpace = THREE.NoColorSpace;
+  map.wrapS = map.wrapT = normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+  return { map, normal };
 }
