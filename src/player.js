@@ -10,6 +10,8 @@ export class Player {
     this.MAX_SPEED = 90;
     this.STEER_SPEED = 30;
     this.BOUNDS = 120;
+    this.lateralX = 0;                          // sideways speeds, eased towards the target
+    this.lateralY = 0;
   }
 
   update(dt, keys) {
@@ -22,7 +24,11 @@ export class Player {
     const steerX = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
     const steerY = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
 
-    this.velocity.set(steerX * this.STEER_SPEED, steerY * this.STEER_SPEED, -this.speed);
+    // ease the sideways speed: an instant 0 ↔ 30 jump makes the chase camera overshoot
+    const e = 1 - Math.exp(-8 * dt);
+    this.lateralX += (steerX * this.STEER_SPEED - this.lateralX) * e;
+    this.lateralY += (steerY * this.STEER_SPEED - this.lateralY) * e;
+    this.velocity.set(this.lateralX, this.lateralY, -this.speed);
     this.position.addScaledVector(this.velocity, dt);
     this.position.x = THREE.MathUtils.clamp(this.position.x, -this.BOUNDS, this.BOUNDS);
     this.position.y = THREE.MathUtils.clamp(this.position.y, -this.BOUNDS, this.BOUNDS);
@@ -37,6 +43,7 @@ export class Player {
   reset() {
     this.position.set(0, 0, 0);
     this.velocity.set(0, 0, 0);
+    this.lateralX = this.lateralY = 0;
     this.speed = 60;
     this.ship.root.rotation.set(0, 0, 0);
   }

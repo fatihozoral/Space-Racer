@@ -24,6 +24,19 @@ export class Hud {
     this.overlay = el('position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none;' +
       'padding:28px 40px;border-radius:12px;background:rgba(5,8,20,.78);color:#fff;text-align:center;' +
       'font:16px/1.7 Menlo,Consolas,monospace;box-shadow:0 8px 40px rgba(0,0,0,.6)');
+
+    this.banner = el('position:fixed;left:50%;top:12px;transform:translateX(-50%);display:none;' +
+      'padding:6px 14px;border-radius:6px;background:rgba(60,20,90,.75);color:#fff;' +
+      'font:13px Menlo,Consolas,monospace;pointer-events:none;white-space:nowrap');
+  }
+
+  showBanner(text) {
+    this.banner.textContent = text;
+    this.banner.style.display = 'block';
+  }
+
+  hideBanner() {
+    this.banner.style.display = 'none';
   }
 
   show(title, lines = []) {

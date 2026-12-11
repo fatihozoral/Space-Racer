@@ -9,7 +9,7 @@ import { Laser } from './laser.js';
 import { Explosions } from './effects.js';
 import { Hud } from './hud.js';
 import { spheresOverlap } from './collision.js';
-import { ChaseCamera, IntroCamera, ViewSwitcher } from './cameras.js';
+import { ChaseCamera, IntroCamera, ViewSwitcher, FreeCamera } from './cameras.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -87,13 +87,20 @@ const chase = new ChaseCamera(camera, player);
 chase.snap();
 const intro = new IntroCamera(camera, player, chase);
 const views = new ViewSwitcher(camera, player, chase);
+const free = new FreeCamera();
+
+// intro over (finished or skipped): chase camera behind the ship, already moving with it
+function endIntro() {
+  chase.snapMoving();
+  state = 'playing';
+}
 
 // ── HUD ──
 const hud = new Hud();
 const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2 fallback';
 let frames = 0, fpsTime = 0, fps = 0;
 
-// ── game state: 'start' | 'intro' | 'playing' | 'paused' | 'gameover' | 'win' ──
+// ── game state: 'start' | 'intro' | 'playing' | 'paused' | 'gameover' | 'win' | 'god' | 'godReturn' ──
 const SHIP_RADIUS = 2.2;
 const WIN_DISTANCE = 1.5 * 400;                 // reaching this close to the planet's centre wins
 let state = 'start';
@@ -114,18 +121,40 @@ function restart() {
   ship.root.visible = true;
   views.reset();
   hud.hide();
+  hud.hideBanner();
   state = 'playing';
 }
 
 addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'Enter' && state === 'start') { state = 'intro'; intro.start(); hud.hide(); }
-  else if (e.code === 'Enter' && state === 'intro') { chase.snap(); state = 'playing'; }   // skip the intro
+  else if (e.code === 'Enter' && state === 'intro') endIntro();   // skip the intro
   else if (e.code === 'KeyP' && state === 'playing') { state = 'paused'; hud.show('PAUSED', ['Press P to resume']); }
   else if (e.code === 'KeyP' && state === 'paused') { state = 'playing'; hud.hide(); }
   else if (e.code === 'KeyR' && state !== 'start') restart();
   else if (e.code === 'KeyC' && state === 'playing') views.toggle();
+  else if (e.code === 'KeyG' && state === 'playing') {
+    free.start(camera);
+    state = 'god';
+    hud.showBanner('GOD MODE — drag: look · W A S D: move · Q / E: down / up · Shift: fast · G: back to game');
+  }
+  else if (e.code === 'KeyG' && state === 'god') { free.startReturn(); state = 'godReturn'; }
 });
+
+// god mode: drag on the canvas to look around
+let dragging = false, lastX = 0, lastY = 0;
+const canvas = renderer.domElement;
+canvas.addEventListener('pointerdown', e => {
+  if (state !== 'god') return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging || state !== 'god') return;
+  free.turn(e.clientX - lastX, e.clientY - lastY);
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('pointerup', () => { dragging = false; });
 
 renderer.setAnimationLoop(() => {
   const now = performance.now();
@@ -178,8 +207,13 @@ renderer.setAnimationLoop(() => {
   }
 
   // intro: the game clock is stopped (gameDt = 0), the fly-by runs on real dt
-  if (state === 'intro' && intro.update(dt)) { chase.snap(); state = 'playing'; }
-  views.update(gameDt);
+  if (state === 'intro' && intro.update(dt)) endIntro();
+  // god mode: the game clock is stopped, the free camera runs on real dt
+  if (state === 'god') free.update(dt, keys);
+  else if (state === 'godReturn') {
+    if (free.updateReturn(dt)) { hud.hideBanner(); state = 'playing'; }
+  }
+  else views.update(gameDt);
 
   sky.position.copy(camera.position);
 
