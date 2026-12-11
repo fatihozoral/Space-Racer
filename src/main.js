@@ -5,6 +5,8 @@ import { makeSkyTexture, makePlanetTexture } from './textures.js';
 import { makeShip } from './ship.js';
 import { Player } from './player.js';
 import { AsteroidField } from './asteroids.js';
+import { Laser } from './laser.js';
+import { Explosions } from './effects.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -57,6 +59,13 @@ const player = new Player(ship);
 // ── asteroids ──
 const asteroids = new AsteroidField(scene);
 
+// ── laser, explosions, score ──
+const laser = new Laser(scene);
+const explosions = new Explosions(scene);
+let score = 0;
+const muzzle = new THREE.Vector3();
+const hitColor = new THREE.Color();
+
 // ── keyboard: the set of keys held down ──
 const keys = new Set();
 const NO_SCROLL = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
@@ -98,6 +107,14 @@ renderer.setAnimationLoop(() => {
   player.update(gameDt, keys);
   asteroids.update(gameDt);
 
+  if (keys.has('Space')) laser.tryFire(muzzle.copy(player.position).setZ(player.position.z - 3), player.velocity);
+  laser.update(gameDt, asteroids, (i, p) => {
+    score++;
+    asteroids.mesh.getColorAt(i, hitColor);
+    explosions.spawn(p, hitColor, asteroids.radii[i]);
+  });
+  explosions.update(gameDt);
+
   // TEMP: remove in E3 — orbit camera, real dt so it works while paused
   if (keys.has('KeyJ')) orbitAngle -= 1.5 * dt;
   if (keys.has('KeyL')) orbitAngle += 1.5 * dt;
@@ -111,7 +128,7 @@ renderer.setAnimationLoop(() => {
   frames++; fpsTime += dt;
   if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; }
   // TEMP: real HUD in D3
-  const info = `\nspeed ${player.speed.toFixed(0)}\ndistance ${Math.round(p.distanceTo(planet.position))}`;
+  const info = `\nspeed ${player.speed.toFixed(0)}\ndistance ${Math.round(p.distanceTo(planet.position))}\nscore ${score}`;
   hud.textContent = `FPS ${fps.toFixed(0)}\n${backend}` + info;
 
   renderer.render(scene, camera);

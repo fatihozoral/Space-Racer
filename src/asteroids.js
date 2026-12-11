@@ -117,4 +117,8 @@ export class AsteroidField {
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
+
+  destroy(i) {
+    this.alive[i] = false;
+  }
 }
