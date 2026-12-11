@@ -228,15 +228,15 @@ export class FreeCamera {
   }
 
   turn(dx, dy) {                                // mouse drag in pixels
-    this.yaw -= dx * 0.004;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, -1.5, 1.5);   // not past straight up/down
+    this.yaw -= dx * 0.003;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.003, -1.5, 1.5);   // not past straight up/down
   }
 
   update(dt, keys) {                            // real dt
     const { yaw, pitch } = this, cam = this.camera;
     const fwd = this._fwd.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const right = this._right.set(-Math.cos(yaw), 0, Math.sin(yaw));   // horizontal, to the right of fwd
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 200 : 40;
+    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 80 : 10;
     const move = this._move.set(0, 0, 0);
     if (keys.has('KeyW')) move.add(fwd);
     if (keys.has('KeyS')) move.sub(fwd);
@@ -244,7 +244,8 @@ export class FreeCamera {
     if (keys.has('KeyA')) move.sub(right);
     if (keys.has('KeyE')) move.y += 1;
     if (keys.has('KeyQ')) move.y -= 1;
-    this.velocity.copy(move).multiplyScalar(speed);
+    // ease towards the target speed: starts and stops smoothly (this is also the v used by startReturn)
+    this.velocity.lerp(move.multiplyScalar(speed), 1 - Math.exp(-8 * dt));
     cam.position.addScaledVector(this.velocity, dt);
     cam.lookAt(this._look.copy(cam.position).add(fwd));
   }

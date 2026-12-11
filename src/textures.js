@@ -204,10 +204,9 @@ export function makeWingTexture() {
 // Engine side: u = around, v = back → front (canvas bottom = rear end).
 export function makeEngineTextures() {
   const [mc, m] = canvas(512, 256), [ec, e] = canvas(512, 256);
-  for (let y = 0; y < 256; y += 32) {           // dark metal rings
-    m.fillStyle = (y / 32) % 2 ? '#2a2c30' : '#44484f'; m.fillRect(0, y, 512, 32);
-    m.fillStyle = '#5c616a'; m.fillRect(0, y, 512, 2);
-  }
+  m.fillStyle = '#d8dde3'; m.fillRect(0, 0, 512, 256);   // light silver (chrome)
+  m.fillStyle = '#a9b0b8';
+  for (let y = 0; y < 256; y += 32) m.fillRect(0, y, 512, 3);   // thin, slightly darker rings
   e.fillStyle = '#000'; e.fillRect(0, 0, 512, 256);
   e.fillStyle = '#ff8a2a'; e.fillRect(0, 232, 512, 24);   // glowing rim at the rear
   return { map: toTexture(mc), emissive: toTexture(ec) };

@@ -71,7 +71,7 @@ scene.add(ship.root);
 const player = new Player(ship);
 
 // ── reflections: a dynamic cube map rendered from the ship's position ──
-const cubeRT = new THREE.CubeRenderTarget(128);
+const cubeRT = new THREE.CubeRenderTarget(256);
 const cubeCam = new THREE.CubeCamera(1, 20000, cubeRT);   // six 90° cameras, one per cube face
 scene.add(cubeCam);
 ship.setEnvMap(cubeRT.texture);

@@ -22,7 +22,7 @@ export function makeShip() {
     new THREE.LatheGeometry(points, 48),
     new THREE.MeshStandardNodeMaterial({
       map: hullTex.map, emissiveMap: hullTex.emissive, emissive: 0xffffff, emissiveIntensity: 3,
-      metalness: 0.7, roughness: 0.25, envMapIntensity: 1.5 })   // blurred but visible reflections
+      metalness: 0.7, roughness: 0.2, envMapIntensity: 2 })   // blurred but visible reflections
   );
   hull.name = 'hull';
   hull.rotation.x = -Math.PI / 2;               // lathe +y (nose) → −z; lathe +z → up
@@ -32,7 +32,7 @@ export function makeShip() {
   // ── cockpit: a half sphere on top, near the nose, stretched along the hull ──
   const cockpit = new THREE.Mesh(
     new THREE.SphereGeometry(0.3, 32, 16, 0, 2 * Math.PI, 0, Math.PI / 2),
-    new THREE.MeshStandardNodeMaterial({ color: 0xbcd4ec, metalness: 1, roughness: 0.05 })   // sharp mirror-like glass
+    new THREE.MeshStandardNodeMaterial({ color: 0xbcd4ec, metalness: 1, roughness: 0.05, envMapIntensity: 2 })   // sharp mirror-like glass
     // on a metal the reflection = environment × colour (F0): a dark colour would kill the reflection
   );
   cockpit.name = 'cockpit';
@@ -46,7 +46,8 @@ export function makeShip() {
   const engineTex = makeEngineTextures();
   const engineMat = new THREE.MeshStandardNodeMaterial({
     map: engineTex.map, emissiveMap: engineTex.emissive, emissive: 0xffffff, emissiveIntensity: 3,
-    metalness: 0.6, roughness: 0.4 });
+    metalness: 1, roughness: 0.08, envMapIntensity: 2 });   // chrome
+  // on a metal the reflection = environment × colour, so the engine map is light
   const engineGeo = new THREE.CylinderGeometry(0.26, 0.32, 1.3, 32);   // axis y, front at +y
   // cone with its base at the origin and its tip at +z, so scale.z stretches it from the engine
   const flameGeo = new THREE.ConeGeometry(0.22, 1.6, 24, 1, true).translate(0, 0.8, 0).rotateX(Math.PI / 2);
