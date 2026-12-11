@@ -23,7 +23,7 @@ function noise3(seed) {
 const TONES = [[0.62, 0.60, 0.58], [0.60, 0.48, 0.36], [0.66, 0.44, 0.36], [0.50, 0.55, 0.62]];
 
 export class AsteroidField {
-  constructor(scene, count = 80) {
+  constructor(scene, count = 110) {
     this.count = count;
 
     // shared geometry: a unit sphere, each vertex pushed in or out along its direction by up to ±25 %
@@ -59,6 +59,10 @@ export class AsteroidField {
     this.spinSpeeds = new Float32Array(count);
     this.radii = new Float32Array(count);
     this.alive = new Array(count);
+    this.baseColors = [];                       // start colours, for the danger tint
+    for (let i = 0; i < count; i++) this.baseColors.push(new THREE.Color());
+    this.dangerColor = new THREE.Color().setRGB(1.0, 0.25, 0.2, THREE.SRGBColorSpace);
+    this._c = new THREE.Color();
 
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._zero = new THREE.Vector3();
     this.reset();
@@ -72,8 +76,9 @@ export class AsteroidField {
       return out.set(s * Math.cos(a), y, s * Math.sin(a));
     };
     for (let i = 0; i < this.count; i++) {
-      const spread = i < this.count / 2 ? 40 : 110;   // half of them near the middle
-      this.positions[i].set((R() * 2 - 1) * spread, (R() * 2 - 1) * spread, -300 - R() * 4900);
+      // x, y uniform in −80…80; z evenly spaced along the route, ±15 jitter (no clusters, no big gaps)
+      this.positions[i].set((R() * 2 - 1) * 80, (R() * 2 - 1) * 80,
+                            -300 - i * (4900 / this.count) + (R() * 2 - 1) * 15);
 
       const base = 3 + R() * 11;
       this.scales[i].set(base * (0.7 + 0.6 * R()), base * (0.7 + 0.6 * R()), base * (0.7 + 0.6 * R()));
@@ -97,6 +102,7 @@ export class AsteroidField {
       const t = R(), k = 0.6 + 0.4 * R();
       color.setRGB((t1[0] + (t2[0] - t1[0]) * t) * k, (t1[1] + (t2[1] - t1[1]) * t) * k,
                    (t1[2] + (t2[2] - t1[2]) * t) * k, THREE.SRGBColorSpace);
+      this.baseColors[i].copy(color);
       this.mesh.setColorAt(i, color);
     }
     this.mesh.instanceColor.needsUpdate = true;
@@ -116,6 +122,18 @@ export class AsteroidField {
       this.mesh.setMatrixAt(i, this._m);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // red tint for asteroids in the ship's path: 0–250 ahead and overlapping in x-y
+  updateDanger(shipPos, shipRadius) {
+    for (let i = 0; i < this.count; i++) {
+      if (!this.alive[i]) continue;
+      const p = this.positions[i], ahead = shipPos.z - p.z;
+      const inPath = ahead > 0 && ahead <= 250 &&
+        Math.hypot(p.x - shipPos.x, p.y - shipPos.y) < this.radii[i] + shipRadius;
+      this.mesh.setColorAt(i, inPath ? this._c.lerpColors(this.baseColors[i], this.dangerColor, 0.6) : this.baseColors[i]);
+    }
+    this.mesh.instanceColor.needsUpdate = true;
   }
 
   destroy(i) {

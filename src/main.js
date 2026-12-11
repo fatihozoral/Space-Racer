@@ -77,6 +77,7 @@ const asteroids = new AsteroidField(scene);
 const laser = new Laser(scene);
 const explosions = new Explosions(scene);
 const muzzle = new THREE.Vector3();
+const aim = new THREE.Vector3();
 const hitColor = new THREE.Color();
 
 // ── keyboard: the set of keys held down ──
@@ -131,6 +132,7 @@ let last = performance.now();
 
 hud.show('MEHTAP 405 — SPACE RACER', [
   'Reach the planet. Shoot asteroids for points. 3 lives.',
+  'Red asteroids are on your path.',
   'Arrows: steer   W / S: speed   Space: fire',
   'C: camera view   G: god mode   P: pause   R: restart',
   'Demo: N normal map · B bloom · M reflections',
@@ -213,6 +215,7 @@ renderer.setAnimationLoop(() => {
     }
   }
   explosions.update(gameDt);
+  if (state === 'playing') asteroids.updateDanger(player.position, SHIP_RADIUS);
 
   // blink while invulnerable
   if (invulnerable > 0) {
@@ -239,6 +242,11 @@ renderer.setAnimationLoop(() => {
   else views.update(gameDt);
 
   sky.position.copy(camera.position);
+
+  // reticle: the point 80 units ahead of the ship, projected to the screen (only while playing)
+  camera.updateMatrixWorld();
+  aim.copy(player.position).setZ(player.position.z - 80).project(camera);   // → normalized device coordinates
+  hud.setReticle((aim.x + 1) / 2 * innerWidth, (1 - aim.y) / 2 * innerHeight, state === 'playing' && aim.z < 1);
 
   // FPS over ~0.5 s windows
   frames++; fpsTime += dt;

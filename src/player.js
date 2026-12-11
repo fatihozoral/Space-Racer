@@ -9,7 +9,7 @@ export class Player {
     this.MIN_SPEED = 35;
     this.MAX_SPEED = 90;
     this.STEER_SPEED = 30;
-    this.BOUNDS = 120;
+    this.BOUNDS = 70;
     this.lateralX = 0;                          // sideways speeds, eased towards the target
     this.lateralY = 0;
   }
@@ -25,7 +25,7 @@ export class Player {
     const steerY = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
 
     // ease the sideways speed: an instant 0 ↔ 30 jump makes the chase camera overshoot
-    const e = 1 - Math.exp(-8 * dt);
+    const e = 1 - Math.exp(-4 * dt);
     this.lateralX += (steerX * this.STEER_SPEED - this.lateralX) * e;
     this.lateralY += (steerY * this.STEER_SPEED - this.lateralY) * e;
     this.velocity.set(this.lateralX, this.lateralY, -this.speed);
@@ -33,11 +33,12 @@ export class Player {
     this.position.x = THREE.MathUtils.clamp(this.position.x, -this.BOUNDS, this.BOUNDS);
     this.position.y = THREE.MathUtils.clamp(this.position.y, -this.BOUNDS, this.BOUNDS);
 
-    // banking (looks only): ease towards the target, k = 1 − e^(−6·dt) is frame-rate independent
-    const k = 1 - Math.exp(-6 * dt);
+    // looks only, driven by the sideways SPEED (already smooth), not by the keys
+    const k = 1 - Math.exp(-4 * dt);            // frame-rate independent easing
     const rot = this.ship.root.rotation;
-    rot.z += (-steerX * 0.5 - rot.z) * k;       // right → right wing down
-    rot.x += (steerY * 0.25 - rot.x) * k;       // up → nose up
+    rot.z += (-this.lateralX / this.STEER_SPEED * 0.35 - rot.z) * k;   // bank: right → right wing down
+    rot.y = -this.lateralX / this.STEER_SPEED * 0.2;                   // nose turns a little into the turn
+    rot.x = this.lateralY / this.STEER_SPEED * 0.2;                    // up → nose up
   }
 
   reset() {

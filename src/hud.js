@@ -28,6 +28,17 @@ export class Hud {
     this.banner = el('position:fixed;left:50%;top:12px;transform:translateX(-50%);display:none;' +
       'padding:6px 14px;border-radius:6px;background:rgba(60,20,90,.75);color:#fff;' +
       'font:13px Menlo,Consolas,monospace;pointer-events:none;white-space:nowrap');
+
+    // aiming reticle: a thin ring with a dot in the middle, 28 × 28 px
+    this.reticle = el('position:fixed;left:0;top:0;width:28px;height:28px;box-sizing:border-box;display:none;' +
+      'border:1.5px solid rgba(255,255,255,.55);border-radius:50%;pointer-events:none');
+    el('position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;' +
+      'background:rgba(255,255,255,.7)', this.reticle);
+  }
+
+  setReticle(x, y, visible) {
+    this.reticle.style.display = visible ? 'block' : 'none';
+    if (visible) this.reticle.style.transform = `translate(${x - 14}px, ${y - 14}px)`;
   }
 
   showBanner(text) {
