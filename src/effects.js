@@ -65,6 +65,12 @@ export class Explosions {
     this.pieces.instanceColor.needsUpdate = true;
   }
 
+  reset() {
+    for (const f of this.flashes) f.mesh.visible = false;
+    this.slotAge.fill(PIECE_LIFE);              // every slot idle
+    this.update(0);                             // pieces → scale 0
+  }
+
   update(dt) {
     for (const f of this.flashes) {
       if (!f.mesh.visible) continue;

@@ -7,6 +7,8 @@ import { Player } from './player.js';
 import { AsteroidField } from './asteroids.js';
 import { Laser } from './laser.js';
 import { Explosions } from './effects.js';
+import { Hud } from './hud.js';
+import { spheresOverlap } from './collision.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -62,7 +64,6 @@ const asteroids = new AsteroidField(scene);
 // ── laser, explosions, score ──
 const laser = new Laser(scene);
 const explosions = new Explosions(scene);
-let score = 0;
 const muzzle = new THREE.Vector3();
 const hitColor = new THREE.Color();
 
@@ -84,20 +85,46 @@ addEventListener('keydown', e => {
 let orbitAngle = 0;                             // 0 = behind the ship (+z)
 
 // ── HUD ──
-const hud = document.getElementById('hud');
+const hud = new Hud();
 const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2 fallback';
 let frames = 0, fpsTime = 0, fps = 0;
 
-// ── game clock ──
-let paused = false;
-let gameTime = 0;
+// ── game state: 'start' | 'playing' | 'paused' | 'gameover' | 'win' ──
+const SHIP_RADIUS = 2.2;
+const WIN_DISTANCE = 1.5 * 400;                 // reaching this close to the planet's centre wins
+let state = 'start';
+let score = 0, lives = 3, invulnerable = 0;
+let gameTime = 0;                               // time spent in 'playing'
 let last = performance.now();
+
+hud.show('MEHTAP 405 — SPACE RACER', [
+  'Reach the planet. Shoot asteroids for points. 3 lives.',
+  'Arrows: steer   W / S: speed   Space: fire',
+  'C: camera view   G: god mode   P: pause   R: restart   N: normal map',
+  'Press Enter to start',
+]);
+
+function restart() {
+  player.reset(); asteroids.reset(); laser.reset(); explosions.reset();
+  score = 0; lives = 3; invulnerable = 0; gameTime = 0;
+  ship.root.visible = true;
+  hud.hide();
+  state = 'playing';
+}
+
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Enter' && state === 'start') { state = 'playing'; hud.hide(); }
+  else if (e.code === 'KeyP' && state === 'playing') { state = 'paused'; hud.show('PAUSED', ['Press P to resume']); }
+  else if (e.code === 'KeyP' && state === 'paused') { state = 'playing'; hud.hide(); }
+  else if (e.code === 'KeyR' && state !== 'start') restart();
+});
 
 renderer.setAnimationLoop(() => {
   const now = performance.now();
   const dt = Math.min((now - last) / 1000, 0.1);   // real dt, capped at 0.1 s
   last = now;
-  const gameDt = paused ? 0 : dt;
+  const gameDt = state === 'playing' ? dt : 0;
 
   // game updates use gameDt
   planet.rotation.y += 0.02 * gameDt;
@@ -107,13 +134,41 @@ renderer.setAnimationLoop(() => {
   player.update(gameDt, keys);
   asteroids.update(gameDt);
 
-  if (keys.has('Space')) laser.tryFire(muzzle.copy(player.position).setZ(player.position.z - 3), player.velocity);
+  if (state === 'playing' && keys.has('Space')) laser.tryFire(muzzle.copy(player.position).setZ(player.position.z - 3), player.velocity);
   laser.update(gameDt, asteroids, (i, p) => {
     score++;
     asteroids.mesh.getColorAt(i, hitColor);
     explosions.spawn(p, hitColor, asteroids.radii[i]);
   });
+
+  // ship vs asteroids: bounding spheres; a hit costs a life (no points), then 2 s of invulnerability
+  if (state === 'playing' && invulnerable <= 0) {
+    for (let i = 0; i < asteroids.count; i++) {
+      if (!asteroids.alive[i] || !spheresOverlap(player.position, SHIP_RADIUS, asteroids.positions[i], asteroids.radii[i])) continue;
+      lives -= 1;
+      asteroids.destroy(i);
+      asteroids.mesh.getColorAt(i, hitColor);
+      explosions.spawn(asteroids.positions[i], hitColor, asteroids.radii[i]);
+      invulnerable = 2.0;
+      break;
+    }
+  }
   explosions.update(gameDt);
+
+  // blink while invulnerable
+  if (invulnerable > 0) {
+    invulnerable = Math.max(0, invulnerable - gameDt);
+    ship.root.visible = invulnerable > 0 ? Math.floor(invulnerable * 10) % 2 === 0 : true;
+  }
+
+  const toPlanet = player.position.distanceTo(planet.position);
+  if (state === 'playing' && lives === 0) {
+    state = 'gameover';
+    hud.show('GAME OVER', [`Score: ${score}`, 'Press R to restart']);
+  } else if (state === 'playing' && toPlanet < WIN_DISTANCE) {
+    state = 'win';
+    hud.show('YOU REACHED THE PLANET', [`Score: ${score}`, `Time: ${gameTime.toFixed(1)} s`, 'Press R to restart']);
+  }
 
   // TEMP: remove in E3 — orbit camera, real dt so it works while paused
   if (keys.has('KeyJ')) orbitAngle -= 1.5 * dt;
@@ -127,9 +182,7 @@ renderer.setAnimationLoop(() => {
   // FPS over ~0.5 s windows
   frames++; fpsTime += dt;
   if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; }
-  // TEMP: real HUD in D3
-  const info = `\nspeed ${player.speed.toFixed(0)}\ndistance ${Math.round(p.distanceTo(planet.position))}\nscore ${score}`;
-  hud.textContent = `FPS ${fps.toFixed(0)}\n${backend}` + info;
+  hud.update({ lives, score, distance: toPlanet - WIN_DISTANCE, speed: player.speed, fps, backend });
 
   renderer.render(scene, camera);
 });

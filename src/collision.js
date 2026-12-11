@@ -16,3 +16,9 @@ export function segmentSphere(p0, p1, c, r) {
   const t = (-b - Math.sqrt(disc)) / a;
   return t >= 0 && t <= 1 ? t : -1;
 }
+
+// Two spheres overlap when the distance between centres is below r1 + r2; compared squared (no sqrt).
+export function spheresOverlap(c1, r1, c2, r2) {
+  const dx = c1.x - c2.x, dy = c1.y - c2.y, dz = c1.z - c2.z, r = r1 + r2;
+  return dx * dx + dy * dy + dz * dz < r * r;
+}

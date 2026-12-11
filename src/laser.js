@@ -36,6 +36,11 @@ export class Laser {
     return true;
   }
 
+  reset() {
+    for (const b of this.bolts) { b.active = false; b.mesh.visible = false; }
+    this.cooldown = 0;
+  }
+
   update(dt, asteroids, onHit) {
     this.cooldown = Math.max(0, this.cooldown - dt);
     for (const b of this.bolts) {
