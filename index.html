@@ -8,8 +8,6 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
   canvas { display: block; outline: none; }
-  #hud { position: fixed; left: 10px; top: 8px; color: #fff; background: rgba(0,0,0,.55); padding: 4px 9px; border-radius: 4px; font: 12px Menlo, Consolas, monospace; white-space: pre; }
-  #hud:empty { display: none; }
   #err { position: fixed; inset: 20px; color: #fdd; background: rgba(60,0,0,.9); padding: 16px; font: 13px Menlo, monospace; white-space: pre-wrap; display: none; border-radius: 8px; }
 </style>
 <!-- three.js r187 is in ./vendor; the import map says where 'three' is -->
@@ -23,13 +21,12 @@
 </script>
 </head>
 <body>
-<div id="hud"></div>
 <div id="err"></div>
 <script>
   const fail = e => { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent += (e && (e.stack || e.message || e)) + '\n'; };
   addEventListener('error', e => fail(e.error || e.message));
   addEventListener('unhandledrejection', e => fail(e.reason));
-  if (location.protocol === 'file:') fail('Bu sayfa http üzerinden açılmalı (ES modülleri file:// ile yüklenmez).\nProje klasöründe python3 -m http.server 8405 ile açın, sonra http://localhost:8405/ adresine gidin.');
+  if (location.protocol === 'file:') fail('This page must be served over http (ES modules do not load from file://).\nIn the project folder run:  python3 -m http.server 8405   and open http://localhost:8405/');
 </script>
 <script type="module" src="./src/main.js"></script>
 </body>

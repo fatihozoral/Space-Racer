@@ -9,9 +9,6 @@ const el = (css, parent = document.body) => {
 
 export class Hud {
   constructor() {
-    const old = document.getElementById('hud');   // the page's placeholder HUD is not used
-    if (old) old.style.display = 'none';
-
     const box = el('position:fixed;left:14px;top:12px;padding:10px 16px;border-radius:8px;' +
       'background:rgba(0,0,0,.5);color:#fff;font:600 20px/1.45 Menlo,Consolas,monospace;pointer-events:none');
     this.lives = el('', box);

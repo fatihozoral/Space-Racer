@@ -152,6 +152,7 @@ hud.show('MEHTAP 405 — SPACE RACER', [
 function restart() {
   player.reset(); asteroids.reset(); laser.reset(); explosions.reset();
   score = 0; lives = 3; invulnerable = 0; gameTime = 0;
+  post.hitFlash.value = 0;                      // no red flash left over from the last run
   ship.root.visible = true;
   views.reset();
   hud.hide();

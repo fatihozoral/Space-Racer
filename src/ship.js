@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { color } from 'three/tsl';
+import { color, uniform, uv, vec2, texture } from 'three/tsl';
 import { makeHullTextures, makeWingTexture, makeEngineTextures, makeFlameAlpha } from './textures.js';
 
 // The ship looks along −z. Hull length 5, wing span ≈ 5.
@@ -76,8 +76,15 @@ export function makeShip() {
     wing.add(engine);
 
     const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicNodeMaterial({
-      alphaMap: flameAlpha, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     flame.material.colorNode = color(0xffa040).mul(2.5);   // HDR orange-yellow, blooms
+    // CylinderGeometry gives uv.y = 1 − row; row 0 is the top (+y), which in a cone is the tip,
+    // so uv.y = 0 at the base and 1 at the tip (translate / rotateX do not change uvs)
+    const along = uv().y;                       // 0 at the base, 1 at the tip
+    const flicker = uniform(1);
+    // flameAlpha: white at v = 0 (base), black at v = 1 (tip): the same direction as along
+    flame.material.opacityNode = texture(flameAlpha, vec2(0.5, along)).r.mul(flicker);
+    flame.userData.flicker = flicker;
     flame.name = 'flame' + s;
     flame.position.set(0, -0.65, 0);            // engine's rear end
     flame.rotation.x = Math.PI / 2;             // flame's +z → engine's −y (backwards)
@@ -90,7 +97,7 @@ export function makeShip() {
     flames.forEach((f, i) => {
       const t = time + i * 0.7;                 // the two flames slightly out of phase
       f.scale.z = 1 + 0.25 * Math.sin(31 * t) + 0.12 * Math.sin(17 * t + 1);
-      f.material.opacity = 0.85 + 0.15 * Math.sin(23 * t + 2);
+      f.userData.flicker.value = 0.85 + 0.15 * Math.sin(23 * t + 2);
     });
   }
 

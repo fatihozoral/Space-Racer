@@ -14,7 +14,7 @@ export function rng(seed) {
 
 // 3D value noise: random values at integer points, smoothly interpolated between them.
 // Evaluated on a direction vector, it has no seam on the sphere.
-function noise3(seed) {
+export function noise3(seed) {
   const R = rng(seed), H = new Float32Array(4096);
   for (let i = 0; i < 4096; i++) H[i] = R();
   const hash = (x, y, z) => H[((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 4095];
