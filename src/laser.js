@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import { segmentSphere } from './collision.js';
 
 const MAX_BOLTS = 40;
@@ -12,7 +13,8 @@ export class Laser {
 
     const geo = new THREE.CylinderGeometry(0.12, 0.12, 4, 8).rotateX(Math.PI / 2);   // axis along z
     const mat = new THREE.MeshBasicNodeMaterial({
-      color: 0x66ffff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+    mat.colorNode = vec3(0.4, 3, 3);              // HDR cyan, above the bloom threshold
     this.bolts = [];
     for (let i = 0; i < MAX_BOLTS; i++) {
       const mesh = new THREE.Mesh(geo, mat);

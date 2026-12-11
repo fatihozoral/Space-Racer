@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 
 const SLOTS = 12, PIECES = 24;
 const FLASH_LIFE = 0.35, PIECE_LIFE = 1.2;
@@ -12,7 +13,8 @@ export class Explosions {
     this.flashes = [];
     for (let s = 0; s < SLOTS; s++) {
       const mesh = new THREE.Mesh(flashGeo, new THREE.MeshBasicNodeMaterial({
-        color: 0xfff2b0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      mesh.material.colorNode = vec3(4, 3, 1.5);   // HDR white-yellow, blooms
       mesh.visible = false;
       scene.add(mesh);
       this.flashes.push({ mesh, age: 0, size: 1 });

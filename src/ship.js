@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { color } from 'three/tsl';
 import { makeHullTextures, makeWingTexture, makeEngineTextures, makeFlameAlpha } from './textures.js';
 
 // The ship looks along −z. Hull length 5, wing span ≈ 5.
@@ -20,7 +21,8 @@ export function makeShip() {
   const hull = new THREE.Mesh(
     new THREE.LatheGeometry(points, 48),
     new THREE.MeshStandardNodeMaterial({
-      map: hullTex.map, emissiveMap: hullTex.emissive, emissive: 0xffffff, metalness: 0.5, roughness: 0.45 })
+      map: hullTex.map, emissiveMap: hullTex.emissive, emissive: 0xffffff, emissiveIntensity: 3,
+      metalness: 0.7, roughness: 0.3 })   // blurred but visible reflections
   );
   hull.name = 'hull';
   hull.rotation.x = -Math.PI / 2;               // lathe +y (nose) → −z; lathe +z → up
@@ -30,7 +32,7 @@ export function makeShip() {
   // ── cockpit: a half sphere on top, near the nose, stretched along the hull ──
   const cockpit = new THREE.Mesh(
     new THREE.SphereGeometry(0.3, 32, 16, 0, 2 * Math.PI, 0, Math.PI / 2),
-    new THREE.MeshStandardNodeMaterial({ color: 0x0b2a5a, metalness: 0.9, roughness: 0.1 })
+    new THREE.MeshStandardNodeMaterial({ color: 0x0b2a5a, metalness: 1, roughness: 0.05 })   // sharp mirror-like glass
   );
   cockpit.name = 'cockpit';
   cockpit.position.set(0, 0.9, 0.45);
@@ -42,7 +44,8 @@ export function makeShip() {
   const wingMat = new THREE.MeshStandardNodeMaterial({ map: makeWingTexture(), metalness: 0.5, roughness: 0.5 });
   const engineTex = makeEngineTextures();
   const engineMat = new THREE.MeshStandardNodeMaterial({
-    map: engineTex.map, emissiveMap: engineTex.emissive, emissive: 0xffffff, metalness: 0.6, roughness: 0.4 });
+    map: engineTex.map, emissiveMap: engineTex.emissive, emissive: 0xffffff, emissiveIntensity: 3,
+    metalness: 0.6, roughness: 0.4 });
   const engineGeo = new THREE.CylinderGeometry(0.26, 0.32, 1.3, 32);   // axis y, front at +y
   // cone with its base at the origin and its tip at +z, so scale.z stretches it from the engine
   const flameGeo = new THREE.ConeGeometry(0.22, 1.6, 24, 1, true).translate(0, 0.8, 0).rotateX(Math.PI / 2);
@@ -72,8 +75,8 @@ export function makeShip() {
     wing.add(engine);
 
     const flame = new THREE.Mesh(flameGeo, new THREE.MeshBasicNodeMaterial({
-      color: 0xffa040, alphaMap: flameAlpha, transparent: true,
-      blending: THREE.AdditiveBlending, depthWrite: false }));
+      alphaMap: flameAlpha, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    flame.material.colorNode = color(0xffa040).mul(2.5);   // HDR orange-yellow, blooms
     flame.name = 'flame' + s;
     flame.position.set(0, -0.65, 0);            // engine's rear end
     flame.rotation.x = Math.PI / 2;             // flame's +z → engine's −y (backwards)
@@ -90,5 +93,13 @@ export function makeShip() {
     });
   }
 
-  return { root, hull, wings, engines, flames, update };
+  // reflections: a cube map texture on the lit materials, or null for none
+  function setEnvMap(texture) {
+    for (const m of [hull.material, wingMat, engineMat, cockpit.material]) {
+      m.envMap = texture;
+      m.needsUpdate = true;
+    }
+  }
+
+  return { root, hull, wings, engines, flames, update, setEnvMap };
 }

@@ -10,6 +10,7 @@ import { Explosions } from './effects.js';
 import { Hud } from './hud.js';
 import { spheresOverlap } from './collision.js';
 import { ChaseCamera, IntroCamera, ViewSwitcher, FreeCamera } from './cameras.js';
+import { PostFX } from './post.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -59,6 +60,16 @@ ship.root.position.set(0, 0, 0);
 scene.add(ship.root);
 const player = new Player(ship);
 
+// ── reflections: a dynamic cube map rendered from the ship's position ──
+const cubeRT = new THREE.CubeRenderTarget(128);
+const cubeCam = new THREE.CubeCamera(1, 20000, cubeRT);   // six 90° cameras, one per cube face
+scene.add(cubeCam);
+ship.setEnvMap(cubeRT.texture);
+let reflections = true;
+
+// ── post-processing: bloom and the red hit flash ──
+const post = new PostFX(renderer, scene, camera);
+
 // ── asteroids ──
 const asteroids = new AsteroidField(scene);
 
@@ -80,6 +91,16 @@ addEventListener('keydown', e => {
   const mat = asteroids.material;
   mat.normalMap = mat.normalMap ? null : asteroids.normalMap;
   mat.needsUpdate = true;
+});
+
+// B: bloom on/off · M: reflections on/off (demo)
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'KeyB') post.toggleBloom();
+  else if (e.code === 'KeyM') {
+    reflections = !reflections;
+    ship.setEnvMap(reflections ? cubeRT.texture : null);
+  }
 });
 
 // ── chase camera (Bézier segments) ──
@@ -111,7 +132,8 @@ let last = performance.now();
 hud.show('MEHTAP 405 — SPACE RACER', [
   'Reach the planet. Shoot asteroids for points. 3 lives.',
   'Arrows: steer   W / S: speed   Space: fire',
-  'C: camera view   G: god mode   P: pause   R: restart   N: normal map',
+  'C: camera view   G: god mode   P: pause   R: restart',
+  'Demo: N normal map · B bloom · M reflections',
   'Press Enter to start',
 ]);
 
@@ -186,6 +208,7 @@ renderer.setAnimationLoop(() => {
       asteroids.mesh.getColorAt(i, hitColor);
       explosions.spawn(asteroids.positions[i], hitColor, asteroids.radii[i]);
       invulnerable = 2.0;
+      post.flash();
       break;
     }
   }
@@ -222,5 +245,16 @@ renderer.setAnimationLoop(() => {
   if (fpsTime >= 0.5) { fps = frames / fpsTime; frames = 0; fpsTime = 0; }
   hud.update({ lives, score, distance: toPlanet - WIN_DISTANCE, speed: player.speed, fps, backend });
 
-  renderer.render(scene, camera);
+  // dynamic environment map: 6 render passes into the cube from the ship's position.
+  // The ship is hidden: it must not see its own inside, and its materials would read the cube while it is written.
+  if (reflections) {
+    const shipVisible = ship.root.visible;      // keep the blink state
+    ship.root.visible = false;
+    cubeCam.position.copy(player.position);
+    cubeCam.update(renderer, scene);
+    ship.root.visible = shipVisible;
+  }
+
+  post.update(dt);
+  post.render();
 });
