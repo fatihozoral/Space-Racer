@@ -9,6 +9,7 @@ import { Laser } from './laser.js';
 import { Explosions } from './effects.js';
 import { Hud } from './hud.js';
 import { spheresOverlap } from './collision.js';
+import { ChaseCamera } from './cameras.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -81,8 +82,9 @@ addEventListener('keydown', e => {
   mat.needsUpdate = true;
 });
 
-// TEMP: remove in E3 — camera on a circle around the ship (radius 10, height 3); J/L turn it
-let orbitAngle = 0;                             // 0 = behind the ship (+z)
+// ── chase camera (Bézier segments) ──
+const chase = new ChaseCamera(camera, player);
+chase.snap();
 
 // ── HUD ──
 const hud = new Hud();
@@ -108,6 +110,7 @@ function restart() {
   player.reset(); asteroids.reset(); laser.reset(); explosions.reset();
   score = 0; lives = 3; invulnerable = 0; gameTime = 0;
   ship.root.visible = true;
+  chase.snap();
   hud.hide();
   state = 'playing';
 }
@@ -170,12 +173,7 @@ renderer.setAnimationLoop(() => {
     hud.show('YOU REACHED THE PLANET', [`Score: ${score}`, `Time: ${gameTime.toFixed(1)} s`, 'Press R to restart']);
   }
 
-  // TEMP: remove in E3 — orbit camera, real dt so it works while paused
-  if (keys.has('KeyJ')) orbitAngle -= 1.5 * dt;
-  if (keys.has('KeyL')) orbitAngle += 1.5 * dt;
-  const p = player.position;
-  camera.position.set(p.x + 10 * Math.sin(orbitAngle), p.y + 3, p.z + 10 * Math.cos(orbitAngle));
-  camera.lookAt(p.x, p.y, p.z - 3);             // a little in front of the ship
+  chase.update(gameDt);
 
   sky.position.copy(camera.position);
 
