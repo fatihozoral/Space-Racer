@@ -116,3 +116,84 @@ export class IntroCamera {
     return this.u >= this.path.segmentCount;
   }
 }
+
+// Switches between the chase view and a cockpit view with a C¹ Bézier transition.
+export class ViewSwitcher {
+  constructor(camera, player, chase) {
+    this.camera = camera;
+    this.player = player;
+    this.chase = chase;
+    this.TRANSITION_T = 0.8;
+    this.EYE = new THREE.Vector3(0, 0.95, -0.3);   // just above and behind the cockpit dome (relative to the ship)
+    this.EYE_LOOK = this.EYE.clone().add(new THREE.Vector3(0, 0, -40));
+    this.mode = 'chase';
+    this.t = 0;
+    const z = new THREE.Vector3();
+    this.curve = new CubicBezier(z, z, z, z);    // relative to the ship
+    this.lookFrom = new THREE.Vector3();         // relative look points for the transition
+    this.lookTo = new THREE.Vector3();
+    this.lookRel = new THREE.Vector3();          // current look point − ship
+    this.camVel = new THREE.Vector3();           // current camera velocity (world)
+    this._v = new THREE.Vector3();
+  }
+
+  toggle() {
+    const toCockpit = this.mode === 'chase' || this.mode === 'toChase';
+    const T = this.TRANSITION_T, ship = this.player.position, k = this.curve;
+    const vRel = this._v.subVectors(this.camVel, this.player.velocity);
+    // Defined relative to the ship, so the end point moves along with the ship.
+    // P0 = camera position − ship position
+    // P1 = P0 + vRel · T/3   (vRel = camera velocity − ship velocity: C¹ start)
+    // P3 = target eye point (relative to the ship)
+    // P2 = P3                (arrives with zero velocity relative to the ship)
+    k.p0.subVectors(this.camera.position, ship);
+    k.p1.copy(k.p0).addScaledVector(vRel, T / 3);
+    k.p3.copy(toCockpit ? this.EYE : this.chase.OFFSET);
+    k.p2.copy(k.p3);
+    this.lookFrom.copy(this.lookRel);
+    this.lookTo.copy(toCockpit ? this.EYE_LOOK : this.chase.LOOK_AHEAD);
+    this.t = 0;
+    this.mode = toCockpit ? 'toCockpit' : 'toChase';
+  }
+
+  update(dt) {
+    if (dt === 0) return;                        // game stopped: nothing changes
+    const ship = this.player.position, T = this.TRANSITION_T;
+    if (this.mode === 'chase') {
+      this.chase.update(dt);
+      this.camVel.copy(this.chase.pos.velocity);
+      this.lookRel.subVectors(this.chase.lookPoint, ship);
+      return;
+    }
+    if (this.mode === 'cockpit') {
+      this.camera.position.copy(ship).add(this.EYE);
+      this.lookRel.copy(this.EYE_LOOK);
+      this.camVel.copy(this.player.velocity);
+      this.camera.lookAt(this._v.copy(ship).add(this.lookRel));
+      return;
+    }
+    // transition
+    this.t = Math.min(1, this.t + dt / T);
+    const t = this.t, s = t * t * (3 - 2 * t);
+    this.camera.position.copy(ship).add(this.curve.point(t, this._v));
+    this.camVel.copy(this.curve.tangent(t, this._v)).divideScalar(T).add(this.player.velocity);
+    this.lookRel.lerpVectors(this.lookFrom, this.lookTo, s);
+    this.camera.lookAt(this._v.copy(ship).add(this.lookRel));
+    if (t >= 1) {
+      if (this.mode === 'toCockpit') this.mode = 'cockpit';
+      else {
+        this.chase.snap();
+        this.chase.pos.velocity.copy(this.player.velocity);   // hand over moving with the ship, not from rest
+        this.chase.look.velocity.copy(this.player.velocity);
+        this.mode = 'chase';
+      }
+    }
+  }
+
+  reset() {
+    this.mode = 'chase';
+    this.chase.snap();
+    this.camVel.set(0, 0, 0);
+    this.lookRel.subVectors(this.chase.lookPoint, this.player.position);
+  }
+}
