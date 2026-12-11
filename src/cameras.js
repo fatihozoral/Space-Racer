@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CubicBezier } from './bezier.js';
+import { CubicBezier, BezierPath } from './bezier.js';
 
 // Chase camera: its position and the point it looks at each follow a cubic Bézier segment,
 // rebuilt every SEGMENT_T seconds so that it starts with the current velocity (C¹, no jerk)
@@ -62,5 +62,57 @@ export class ChaseCamera {
     this.rebuild(this.look, this.lookPoint, this._zero, this.lookPoint, this._zero);
     this.pos.t = this.look.t = 1;               // ≥ 1: rebuild on the first update
     this.camera.lookAt(this.lookPoint);
+  }
+}
+
+// Intro fly-by: a C¹ BezierPath of 3 segments × 2 s around the ship's start, ending at the chase position.
+const INTRO_ANCHORS = [                         // relative to the ship
+  [30, 12, -45],                                // A0: ahead, right and above, facing the nose
+  [22, 4, 12],                                  // A1: right side, a little behind
+  [-18, 14, 22],                                // A2: behind, left and above
+  null,                                         // A3: the chase camera's spot (OFFSET)
+];
+const INTRO_HANDLES = [
+  [32, 9, -27],                                 // H0_out: sweep back along the right side
+  [16, 6, 24],                                  // H1_out: swing behind the ship
+  [-22, 11, 14],                                // H2_out: from the left, down towards the ship
+  null,                                         // H2_in: just beside A3, so the camera slows down
+];
+const SEGMENT_SECONDS = 2;
+
+export class IntroCamera {
+  constructor(camera, player, chase) {
+    this.camera = camera;
+    this.player = player;
+    this.chase = chase;
+    this.u = 0;
+    this.path = null;
+    this.look = new THREE.Vector3();
+  }
+
+  start() {
+    const p = this.player.position, off = this.chase.OFFSET;
+    const anchors = INTRO_ANCHORS.map(a => a ? new THREE.Vector3(...a).add(p) : off.clone().add(p));
+    const handles = INTRO_HANDLES.map(h => h ? new THREE.Vector3(...h).add(p)
+                                             : off.clone().add(p).add(new THREE.Vector3(-1.5, 0.6, 0.4)));
+    this.path = new BezierPath(anchors, handles);
+    this.u = 0;
+    console.log('intro C1 joint error: ' + this.path.checkC1());
+    this.update(0);
+  }
+
+  // returns true when the intro is over
+  update(dt) {
+    this.u = Math.min(this.u + dt / SEGMENT_SECONDS, this.path.segmentCount);   // t += dt / duration
+    this.path.point(this.u, this.camera.position);
+    const p = this.player.position;
+    if (this.u < 2) {
+      this.look.copy(p);                        // first two segments: look at the ship
+    } else {                                    // last segment: ease to the chase camera's look point
+      const t = this.u - 2, s = t * t * (3 - 2 * t);
+      this.look.copy(p).addScaledVector(this.chase.LOOK_AHEAD, s);
+    }
+    this.camera.lookAt(this.look);
+    return this.u >= this.path.segmentCount;
   }
 }

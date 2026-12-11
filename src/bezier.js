@@ -30,3 +30,43 @@ export class CubicBezier {
   point(t, out) { return bezierPoint(this.p0, this.p1, this.p2, this.p3, t, out); }
   tangent(t, out) { return bezierTangent(this.p0, this.p1, this.p2, this.p3, t, out); }
 }
+
+// Piecewise cubic Bézier, n segments, each lasting one unit of u.
+// Segment k = (A_k, H_k_out, H_k_in, A_{k+1}). Only the out-handles and the LAST in-handle are given;
+// every other in-handle is the mirror of the next out-handle: H_k_in = 2·A_{k+1} − H_{k+1}_out.
+// Then at each joint the incoming derivative 3(A − H_in) equals the outgoing 3(H_out − A):
+// C¹ by construction, because all segments have the same duration.
+export class BezierPath {
+  constructor(anchors, handles) {               // handles = [H_0_out, …, H_{n−1}_out, H_{n−1}_in]
+    const n = anchors.length - 1;
+    this.segmentCount = n;
+    this.segments = [];
+    for (let k = 0; k < n; k++) {
+      const hIn = k < n - 1
+        ? anchors[k + 1].clone().multiplyScalar(2).sub(handles[k + 1])   // mirrored
+        : handles[n];                                                     // the given last in-handle
+      this.segments.push(new CubicBezier(anchors[k], handles[k], hIn, anchors[k + 1]));
+    }
+  }
+
+  // u ∈ [0, segmentCount]: integer part = segment, fractional part = t on it
+  _locate(u) {
+    const n = this.segmentCount, c = Math.min(Math.max(u, 0), n);
+    const k = Math.min(Math.floor(c), n - 1);
+    return [this.segments[k], c - k];
+  }
+  point(u, out) { const [s, t] = this._locate(u); return s.point(t, out); }
+  tangent(u, out) { const [s, t] = this._locate(u); return s.tangent(t, out); }
+
+  // largest |B_k'(1) − B_{k+1}'(0)| over all joints (≈ 0 when C¹)
+  checkC1() {
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    let worst = 0;
+    for (let k = 0; k < this.segmentCount - 1; k++) {
+      this.segments[k].tangent(1, a);
+      this.segments[k + 1].tangent(0, b);
+      worst = Math.max(worst, a.distanceTo(b));
+    }
+    return worst;
+  }
+}

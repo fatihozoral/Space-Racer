@@ -9,7 +9,7 @@ import { Laser } from './laser.js';
 import { Explosions } from './effects.js';
 import { Hud } from './hud.js';
 import { spheresOverlap } from './collision.js';
-import { ChaseCamera } from './cameras.js';
+import { ChaseCamera, IntroCamera } from './cameras.js';
 
 // ── renderer, scene, camera ──
 const renderer = new THREE.WebGPURenderer({ antialias: true });
@@ -85,13 +85,14 @@ addEventListener('keydown', e => {
 // ── chase camera (Bézier segments) ──
 const chase = new ChaseCamera(camera, player);
 chase.snap();
+const intro = new IntroCamera(camera, player, chase);
 
 // ── HUD ──
 const hud = new Hud();
 const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2 fallback';
 let frames = 0, fpsTime = 0, fps = 0;
 
-// ── game state: 'start' | 'playing' | 'paused' | 'gameover' | 'win' ──
+// ── game state: 'start' | 'intro' | 'playing' | 'paused' | 'gameover' | 'win' ──
 const SHIP_RADIUS = 2.2;
 const WIN_DISTANCE = 1.5 * 400;                 // reaching this close to the planet's centre wins
 let state = 'start';
@@ -117,7 +118,8 @@ function restart() {
 
 addEventListener('keydown', e => {
   if (e.repeat) return;
-  if (e.code === 'Enter' && state === 'start') { state = 'playing'; hud.hide(); }
+  if (e.code === 'Enter' && state === 'start') { state = 'intro'; intro.start(); hud.hide(); }
+  else if (e.code === 'Enter' && state === 'intro') { chase.snap(); state = 'playing'; }   // skip the intro
   else if (e.code === 'KeyP' && state === 'playing') { state = 'paused'; hud.show('PAUSED', ['Press P to resume']); }
   else if (e.code === 'KeyP' && state === 'paused') { state = 'playing'; hud.hide(); }
   else if (e.code === 'KeyR' && state !== 'start') restart();
@@ -173,6 +175,8 @@ renderer.setAnimationLoop(() => {
     hud.show('YOU REACHED THE PLANET', [`Score: ${score}`, `Time: ${gameTime.toFixed(1)} s`, 'Press R to restart']);
   }
 
+  // intro: the game clock is stopped (gameDt = 0), the fly-by runs on real dt
+  if (state === 'intro' && intro.update(dt)) { chase.snap(); state = 'playing'; }
   chase.update(gameDt);
 
   sky.position.copy(camera.position);
