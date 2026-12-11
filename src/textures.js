@@ -76,7 +76,7 @@ export function makeSkyTexture() {
   const nebula = equirect(W / 2, H / 2, (x, y, z, out) => {
     const n = fbm(density, x * 1.6 + 3, y * 1.6, z * 1.6, 5);
     const m = clamp01((fbm(hue, x * 2.4, y * 2.4 + 7, z * 2.4, 4) - 0.35) * 2.5);   // 0 blue … 1 purple
-    const t = clamp01((n - 0.45) * 2.6), a = t * t * 0.22;   // low density, only where the noise is thick
+    const t = clamp01((n - 0.45) * 2.6), a = t * t * 0.55;   // only where the noise is thick
     out[0] = 0.012 + a * (0.15 + 0.40 * m);
     out[1] = 0.016 + a * (0.30 - 0.10 * m);
     out[2] = 0.040 + a * (0.90 - 0.10 * m);

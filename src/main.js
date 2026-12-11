@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { positionGeometry } from 'three/tsl';
+import { positionGeometry, uniform, vec3, dot, max, smoothstep, pow } from 'three/tsl';
 import { sphUV, wrapped } from './tsl.js';
 import { makeSkyTexture, makePlanetTexture } from './textures.js';
 import { makeShip } from './ship.js';
@@ -29,9 +29,12 @@ const resize = () => {
 addEventListener('resize', resize);
 resize();
 
-// ── lights: sun from direction (1, 0.4, 0.3) + faint ambient ──
+// ── lights: sun from SUN_DIR + faint ambient ──
+// the sun is ahead, right and above the ship, so the chase camera (looking from behind) sees it reflected
+// in the cockpit and on the hull
+const SUN_DIR = new THREE.Vector3(0.8, 0.5, -0.45).normalize();
 const sun = new THREE.DirectionalLight(0xfff1dc, 3);
-sun.position.set(1, 0.4, 0.3).normalize().multiplyScalar(100);
+sun.position.copy(SUN_DIR).multiplyScalar(100);
 scene.add(sun);
 scene.add(new THREE.AmbientLight(0xffffff, 0.08));
 
@@ -40,7 +43,14 @@ const sky = new THREE.Mesh(
   new THREE.SphereGeometry(15000, 64, 32),
   new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false })
 );
-sky.material.colorNode = wrapped(makeSkyTexture(), sphUV(positionGeometry.normalize()));
+// the sun drawn into the sky in TSL: visible in the sky, and since the sky goes into the cube map,
+// it is also reflected on the ship
+const skyDir = positionGeometry.normalize();
+const c = max(dot(skyDir, uniform(SUN_DIR)), 0);                     // cos of the angle to the sun
+const disk = smoothstep(0.9995, 0.9998, c).mul(25);                 // sharp disc, HDR
+const halo = pow(c, 200).mul(1.5).add(pow(c, 64).mul(0.25));
+sky.material.colorNode = wrapped(makeSkyTexture(), sphUV(skyDir)).rgb
+  .add(disk.add(halo).mul(vec3(1.0, 0.9, 0.75)));                   // warm white
 sky.frustumCulled = false;
 sky.renderOrder = -1;                           // drawn first, behind everything
 scene.add(sky);

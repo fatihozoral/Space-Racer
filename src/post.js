@@ -7,8 +7,8 @@ export class PostFX {
     this.pipeline = new THREE.RenderPipeline(renderer);   // replaces renderer.render in the loop
     // pass 1: the scene into a texture (linear, HDR: values above 1 are kept)
     const colour = pass(scene, camera).getTextureNode('output');
-    // bloom passes: pixels brighter than 0.85 are blurred (downsample / blur / upsample) and returned as glow
-    const glow = bloom(colour, 0.9, 0.4, 0.85);
+    // bloom passes: pixels brighter than 1.0 (HDR only) are blurred (downsample / blur / upsample) and returned as glow
+    const glow = bloom(colour, 0.7, 0.4, 1.0);
 
     this.hitFlash = uniform(0);                 // 1 right after a hit, fades to 0
     this.bloomOn = uniform(1);                  // uniforms: changed from JavaScript without a recompile

@@ -22,7 +22,7 @@ export function makeShip() {
     new THREE.LatheGeometry(points, 48),
     new THREE.MeshStandardNodeMaterial({
       map: hullTex.map, emissiveMap: hullTex.emissive, emissive: 0xffffff, emissiveIntensity: 3,
-      metalness: 0.7, roughness: 0.3 })   // blurred but visible reflections
+      metalness: 0.7, roughness: 0.25, envMapIntensity: 1.5 })   // blurred but visible reflections
   );
   hull.name = 'hull';
   hull.rotation.x = -Math.PI / 2;               // lathe +y (nose) → −z; lathe +z → up
@@ -32,7 +32,8 @@ export function makeShip() {
   // ── cockpit: a half sphere on top, near the nose, stretched along the hull ──
   const cockpit = new THREE.Mesh(
     new THREE.SphereGeometry(0.3, 32, 16, 0, 2 * Math.PI, 0, Math.PI / 2),
-    new THREE.MeshStandardNodeMaterial({ color: 0x0b2a5a, metalness: 1, roughness: 0.05 })   // sharp mirror-like glass
+    new THREE.MeshStandardNodeMaterial({ color: 0xbcd4ec, metalness: 1, roughness: 0.05 })   // sharp mirror-like glass
+    // on a metal the reflection = environment × colour (F0): a dark colour would kill the reflection
   );
   cockpit.name = 'cockpit';
   cockpit.position.set(0, 0.9, 0.45);
